@@ -43,7 +43,7 @@ jobs:
             timm==1.0.9 \
             einops==0.8.0 \
             jaxtyping==0.2.34 \
-            e3nn==0.5.4 \
+            e3nn==0.5.5 \
             scipy==1.14.1 \
             pillow==10.4.0 \
             pyyaml \

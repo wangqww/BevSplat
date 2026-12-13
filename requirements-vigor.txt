@@ -1,6 +1,6 @@
 # PyTorch/torchvision are installed separately from the CUDA 11.8 index.
 timm==1.0.9
-e3nn==0.5.4
+e3nn==0.5.5
 einops==0.8.0
 jaxtyping==0.2.34
 numpy==1.26.4
