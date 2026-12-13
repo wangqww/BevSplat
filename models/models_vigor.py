@@ -27,7 +27,6 @@ from jacobian import grid_sample
 from visualize import *
 import cv2
 from pathlib import Path
-from ply_export import export_ply
 # from line_profiler import LineProfiler
 
 to_pil_image = transforms.ToPILImage()
