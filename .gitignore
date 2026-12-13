@@ -21,8 +21,13 @@ ENV/
 
 # IDE / OS
 .idea/
+.vscode/
 .DS_Store
 Thumbs.db
+
+# Test / lint caches
+.pytest_cache/
+.ruff_cache/
 
 # Vendored 3rd-party headers (fetched by scripts/bootstrap_cuda.sh from glm 0.9.9.8)
 feature_gaussian/third_party/glm/glm/
@@ -35,6 +40,11 @@ checkpoints/
 
 # Local logs / scratch outputs accidentally landing in the repo root
 *.log
+*.mat
+*_results.txt
+*.dump
+*.ply
+*.tmp
 seq/
 
 # Local public-backbone checkouts, caches and documented experiment outputs
