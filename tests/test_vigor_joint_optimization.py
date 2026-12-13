@@ -344,9 +344,17 @@ class VigorCudaSmoke(unittest.TestCase):
             from vigor_main.model import BevSplatVIGOR
             from vigor_main.losses import batch_wise_cross_corr, Weakly_supervised_loss_w_GPS_error
             warm = os.environ.get('BEVSPLAT_VIGOR_WARM_CUDA_SMOKE') == '1'
-            flags = ['--init_ckpt', '/data/qiwei/nips25/CVLnet2/ModelsVIGOR/2DoF/same_rot0.0_geo_0.000125_Level1_Channels32_16_4_ConfGrd_Weakly_vigor_0.3_3.0_70_1.25e-4_depth/model_14.pth',
-                     '--freeze_gaussian_bn','1','--lr','1e-5'] if warm else [
-                     '--geometry_prior_coe','0.1','--zero_init_gaussian_offsets','1']
+            warm_ckpt = os.environ.get('VIGOR_WARM_CKPT', '')
+            if warm and not warm_ckpt:
+                self.skipTest(
+                    'Set VIGOR_WARM_CKPT=/path/to/model.pth to run the warm-start CUDA smoke'
+                )
+            flags = [
+                '--init_ckpt', warm_ckpt,
+                '--freeze_gaussian_bn', '1', '--lr', '1e-5',
+            ] if warm else [
+                '--geometry_prior_coe', '0.1', '--zero_init_gaussian_offsets', '1',
+            ]
             args = parse_args(['--batch_size','8','--cuda','0','--gaussian_lr_scale','0.1']+flags)
             device = torch.device('cuda:0')
             net = BevSplatVIGOR(args, device).to(device)

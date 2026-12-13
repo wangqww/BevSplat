@@ -1,13 +1,13 @@
 from dataclasses import dataclass
 from typing import Literal
 
-import torch
-from einops import rearrange, repeat
 from jaxtyping import Float
-from torch import Tensor, nn
+from torch import Tensor
+
+from models.public_pretrained import load_hub_model
 
 from .backbone import Backbone
-from .backbone_resnet import BackboneResnet, BackboneResnetCfg
+from .backbone_resnet import BackboneResnet
 
 
 @dataclass
@@ -21,7 +21,12 @@ class BackboneDino(Backbone[BackboneDinoCfg]):
     def __init__(self, d_in: int = 3) -> None:
         super().__init__()
         assert d_in == 3
-        self.dino = torch.hub.load("facebookresearch/dino:main", 'dino_vitb8', trust_repo=True)
+        self.dino = load_hub_model(
+            "facebookresearch/dino:main",
+            "dino_vitb8",
+            trust_repo=True,
+            env_var="BEVSPLAT_DINO_REPO",
+        )
         self.resnet_backbone = BackboneResnet(
             d_in,
         )

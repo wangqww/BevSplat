@@ -2,12 +2,20 @@
 
 Usage examples are in ``vigor_main/README.md``. Typical training:
 
-    python -m vigor_main.train --area same --GPS_error_coe 1 --lr 1.25e-4 --name reproduce
+    VIGOR_ROOT=/path/to/VIGOR python -m vigor_main.train --area same \\
+        --GPS_error_coe 1 --lr 1e-4 --epochs 15 --seed 20261022 \\
+        --gaussian_lr_scale 0.1 --gaussian_pretrained_lr_scale 0.1 \\
+        --geometry_prior_coe 0.1 --model_behavior corrected \\
+        --translation_origin crop --zero_init_gaussian_offsets 1 \\
+        --name reproduce_same_gps1
 
 Typical eval-only:
 
-    python -m vigor_main.train --test 1 --area same --ckpt /path/to/model_X.pth \\
-        --GPS_error_coe 1 --lr 1.25e-4 --name verify
+    VIGOR_ROOT=/path/to/VIGOR python -m vigor_main.train --test 1 \\
+        --area same --GPS_error_coe 1 --lr 1e-4 \\
+        --model_behavior corrected --translation_origin crop \\
+        --ckpt /path/to/VIGOR_same_GPS1_corrected_E2_model14.pth \\
+        --name verify_same_gps1
 """
 
 from __future__ import annotations
@@ -31,11 +39,11 @@ from torch.optim.lr_scheduler import OneCycleLR
 # default file_descriptor sharing strategy leaks fds across dataloader workers.
 torch.multiprocessing.set_sharing_strategy("file_system")
 
-from . import config
-from .data import load_test, load_train_and_val
-from .eval import evaluate
-from .losses import Weakly_supervised_loss_w_GPS_error, batch_wise_cross_corr
-from .model import BevSplatVIGOR
+from . import config  # noqa: E402
+from .data import load_test, load_train_and_val  # noqa: E402
+from .eval import evaluate  # noqa: E402
+from .losses import Weakly_supervised_loss_w_GPS_error, batch_wise_cross_corr  # noqa: E402
+from .model import BevSplatVIGOR  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

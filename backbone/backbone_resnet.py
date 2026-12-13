@@ -1,14 +1,14 @@
-import functools
 from dataclasses import dataclass
 from typing import Literal
 
 import torch
 import torch.nn.functional as F
-import torchvision
 from einops import rearrange
 from jaxtyping import Float
 from torch import Tensor, nn
 from torchvision.models import ResNet
+
+from models.public_pretrained import load_hub_model
 
 from .backbone import Backbone
 
@@ -32,7 +32,12 @@ class BackboneResnet(Backbone[BackboneResnetCfg]):
 
         assert d_in == 3
         self.num_layers = 4
-        self.model = torch.hub.load("facebookresearch/dino:main", "dino_resnet50", trust_repo=True)
+        self.model = load_hub_model(
+            "facebookresearch/dino:main",
+            "dino_resnet50",
+            trust_repo=True,
+            env_var="BEVSPLAT_DINO_REPO",
+        )
 
         # Set up projections
         self.projections = nn.ModuleDict({})

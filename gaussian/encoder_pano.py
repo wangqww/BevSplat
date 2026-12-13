@@ -1,19 +1,14 @@
 from dataclasses import dataclass
-from fractions import Fraction
 import math
-from typing import Literal, Optional, Union
+from typing import Union
 
 import torch
+import torch.nn.functional as F
 from einops import rearrange
 from jaxtyping import Float
 from torch import Tensor, nn
 
-import open3d as o3d
-import plotly.graph_objs as go
-import torch.nn.functional as F
-
 from backbone.backbone_pano import BackboneDino
-from gaussian.build_gaussians import sample_image_grid
 
 from .build_gaussians import build_covariance
 

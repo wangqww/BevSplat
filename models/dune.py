@@ -2,10 +2,6 @@ from pathlib import Path
 import torch
 import einops as E
 import torch.nn.functional as F
-import timm
-from timm import create_model
-import numpy as np
-import types
 
 from models.public_pretrained import load_hub_model
 

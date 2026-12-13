@@ -6,17 +6,18 @@ Values come from the *existing code*, not the paper. Where the paper and
 code disagree, a comment notes which value we are using.
 """
 
+import os
 from pathlib import Path
 
 # ----------------------------------------------------------------------
 # Filesystem
 # ----------------------------------------------------------------------
 
-# KITTI dataset root. Set in dataLoader/KITTI_dataset.py:21.
-KITTI_ROOT = Path("/data/dataset/KITTI")
+# KITTI dataset root. Also read by dataLoader/KITTI_dataset.py via KITTI_ROOT.
+KITTI_ROOT = Path(os.environ.get("KITTI_ROOT", "/data/dataset/KITTI")).expanduser()
 
-# Where checkpoints land. Mirrors train_KITTI_weak_nips.py:943.
-CKPT_ROOT = Path("/data/qiwei/nips25/CVLnet2/ModelsKitti/3DoF")
+# Where checkpoints land. Configurable via KITTI_CKPT_ROOT.
+CKPT_ROOT = Path(os.environ.get("KITTI_CKPT_ROOT", "./outputs/kitti")).expanduser()
 
 # Stage-0 (rotation pre-head) checkpoint used to initialize Stage-1 training
 # when --rotation_range > 0. Source: train_KITTI_weak_nips.py:1028.

@@ -30,8 +30,27 @@ command -v nvcc    >/dev/null || { echo "[bootstrap] FATAL: nvcc not on PATH; in
 command -v git     >/dev/null || { echo "[bootstrap] FATAL: git required to fetch glm headers"; exit 1; }
 command -v ninja   >/dev/null || { echo "[bootstrap] WARN: ninja missing; torch.utils.cpp_extension build will be slow"; }
 
-python -c "import torch; v = torch.__version__; assert v.split('+')[0] == '2.4.1', f'current VIGOR release requires torch 2.4.1, got {v}'; assert torch.version.cuda, 'torch CUDA build required'"
+python -c "import torch; v = torch.__version__; assert v.split('+')[0] == '2.4.1', f'BevSplat CUDA extensions (KITTI feat_gaussian and VIGOR pano_gaussian_feat) require torch 2.4.1, got {v}'; assert torch.version.cuda, 'torch CUDA build required'"
 echo "[bootstrap] torch $(python -c 'import torch; print(torch.__version__)') OK"
+
+PYTHON_BIN="$(command -v python)"
+if python -m pip --version >/dev/null 2>&1; then
+  INSTALL_CMD=("${PYTHON_BIN}" -m pip install -e . --no-build-isolation)
+elif command -v uv >/dev/null 2>&1; then
+  INSTALL_CMD=(uv pip install --python "${PYTHON_BIN}" -e . --no-build-isolation)
+else
+  echo "[bootstrap] FATAL: neither 'python -m pip' nor 'uv' is available for ${PYTHON_BIN}."
+  echo "[bootstrap] Install pip (python -m ensurepip) or uv, then re-run scripts/bootstrap_cuda.sh."
+  exit 1
+fi
+
+if ! python -c "import setuptools" >/dev/null 2>&1; then
+  echo "[bootstrap] FATAL: 'setuptools' is missing in ${PYTHON_BIN} (required for --no-build-isolation)."
+  echo "[bootstrap] Install build tools first, e.g.:"
+  echo "[bootstrap]   pip install setuptools wheel"
+  echo "[bootstrap]   # or in a uv venv: uv pip install --python \"${PYTHON_BIN}\" setuptools wheel"
+  exit 1
+fi
 
 # ---------------------------------------------------------------------------
 # 2. Fetch glm headers (vendored upstream — header-only library)
@@ -59,7 +78,7 @@ for ext_dir in feature_gaussian pano_feature_gaussian; do
   echo "[bootstrap] Building ${ext_dir} (this takes a few minutes)"
   (
     cd "${REPO_ROOT}/${ext_dir}"
-    pip install -e . --no-build-isolation
+    "${INSTALL_CMD[@]}"
   )
 done
 

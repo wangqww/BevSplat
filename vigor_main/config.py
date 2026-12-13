@@ -16,8 +16,8 @@ from pathlib import Path
 # VIGOR dataset root. Set in dataLoader/Vigor_dataset_gs.py:15.
 VIGOR_ROOT = Path(os.environ.get("VIGOR_ROOT", "/data/dataset/VIGOR")).expanduser()
 
-# Where checkpoints land. Mirrors train_vigor_2DoF.py:667.
-CKPT_ROOT = Path(os.environ.get("VIGOR_CKPT_ROOT", "/data/qiwei/nips25/CVLnet2/ModelsVIGOR/2DoF")).expanduser()
+# Where checkpoints land. Configurable via VIGOR_CKPT_ROOT.
+CKPT_ROOT = Path(os.environ.get("VIGOR_CKPT_ROOT", "./outputs/vigor")).expanduser()
 
 # ----------------------------------------------------------------------
 # Image / BEV geometry

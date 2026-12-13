@@ -1,24 +1,39 @@
 from dataclasses import dataclass
 from math import isqrt
-from typing import Literal, Optional, Tuple, Union
+from typing import Literal, Optional, Union
 
 import torch
-
-# from diff_gaussian_tw import (
-#     GaussianRasterizationSettings,
-#     GaussianRasterizer,
-# )
-
-from feat_gaussian import (
-    GaussianRasterizationSettings,
-    GaussianRasterizer,
-)
-
 from einops import einsum, rearrange, repeat
 from jaxtyping import Float
 from torch import Tensor
 
-from .sh_utils import eval_sh
+try:
+    from feat_gaussian import (
+        GaussianRasterizationSettings,
+        GaussianRasterizer,
+    )
+    _FEAT_GAUSSIAN_IMPORT_ERROR: Optional[ImportError] = None
+except ImportError as _exc:
+    GaussianRasterizationSettings = None  # type: ignore[assignment]
+    GaussianRasterizer = None  # type: ignore[assignment]
+    _FEAT_GAUSSIAN_IMPORT_ERROR = _exc
+
+
+def _require_feat_gaussian():
+    if GaussianRasterizationSettings is not None and GaussianRasterizer is not None:
+        return GaussianRasterizationSettings, GaussianRasterizer
+    try:
+        from feat_gaussian import (
+            GaussianRasterizationSettings as settings_cls,
+            GaussianRasterizer as rasterizer_cls,
+        )
+    except ImportError as exc:
+        raise ImportError(
+            "Compiled CUDA extension 'feat_gaussian' is required for KITTI BEV "
+            "splatting. Build and install the CUDA rasterizers by running "
+            "`bash scripts/bootstrap_cuda.sh`."
+        ) from (exc if _FEAT_GAUSSIAN_IMPORT_ERROR is None else _FEAT_GAUSSIAN_IMPORT_ERROR)
+    return settings_cls, rasterizer_cls
 
 def homogenize_points(
     points: Float[Tensor, "*batch dim"],
@@ -84,8 +99,8 @@ class RenderOutput:
 def render_cuda(
     extrinsics: Float[Tensor, "batch 4 4"],
     intrinsics: Float[Tensor, "batch 3 3"],
-    near: Float[Tensor, "batch"],
-    far: Float[Tensor, "batch"],
+    near: Float[Tensor, " batch"],
+    far: Float[Tensor, " batch"],
     image_shape: tuple[int, int],
     background_color: Float[Tensor, "batch 3"],
     gaussian_means: Float[Tensor, "batch gaussian 3"],
@@ -97,6 +112,7 @@ def render_cuda(
     scale_invariant: bool = True,
     use_sh: bool = True
 ) -> RenderOutput:
+    settings_cls, rasterizer_cls = _require_feat_gaussian()
     assert gaussian_color_sh_coefficients is not None or gaussian_feature is not None
 
     # Make sure everything is in a range where numerical issues don't appear.
@@ -159,7 +175,7 @@ def render_cuda(
         except Exception:
             pass
 
-        settings = GaussianRasterizationSettings(
+        settings = settings_cls(
             image_height=h,
             image_width=w,
             tanfovx=tan_fov_x[i].item(),
@@ -173,7 +189,7 @@ def render_cuda(
             prefiltered=False,  # This matches the original usage.
             debug=False,
         )
-        rasterizer = GaussianRasterizer(settings)
+        rasterizer = rasterizer_cls(settings)
 
         row, col = torch.triu_indices(3, 3)
 
@@ -219,6 +235,7 @@ def render_cuda_orthographic(
     use_sh: bool = True,
     dump: Union[dict, None] = None,
 ) -> RenderOutput:
+    settings_cls, rasterizer_cls = _require_feat_gaussian()
     b, _, _ = extrinsics.shape
     h, w = image_shape
     
@@ -289,7 +306,7 @@ def render_cuda_orthographic(
         except Exception:
             pass
 
-        settings = GaussianRasterizationSettings(
+        settings = settings_cls(
             image_height=h,
             image_width=w,
             tanfovx=tan_fov_x,
@@ -303,7 +320,7 @@ def render_cuda_orthographic(
             prefiltered=False,  # This matches the original usage.
             debug=False,
         )
-        rasterizer = GaussianRasterizer(settings)
+        rasterizer = rasterizer_cls(settings)
 
         row, col = torch.triu_indices(3, 3)
 

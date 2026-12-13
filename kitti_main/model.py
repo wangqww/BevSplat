@@ -45,7 +45,7 @@ from models.dpt_single import DPT
 from models.swin_transformer import TransOptimizerG2SP_V1
 from vis_gaussian_feat import render_projections
 
-from .config import BEV_HEIGHT_M, BEV_RES, BEV_WIDTH_M, GRD_H, GRD_W, RAW_GRD_H, RAW_GRD_W, SAT_H, SAT_W
+from .config import BEV_HEIGHT_M, BEV_RES, BEV_WIDTH_M, GRD_H, GRD_W, RAW_GRD_H, RAW_GRD_W
 
 
 class BevSplatKITTI(nn.Module):
@@ -145,20 +145,22 @@ class BevSplatKITTI(nn.Module):
     # Geometry primitives
     # ------------------------------------------------------------------
 
-    def sat2world(self, satmap_sidelength):
+    def sat2world(self, satmap_sidelength, device=None):
         """Build a ``[A, A, 4]`` grid of world-frame homogeneous points.
 
-        Verbatim from ``models_kitti_nips.py:168-198``.
+        Verbatim from ``models_kitti_nips.py:168-198``, using the model/input
+        device instead of hardcoded ``.cuda()`` so CPU tests work cleanly.
         """
-        i = j = torch.arange(0, int(satmap_sidelength)).cuda()
-        ii, jj = torch.meshgrid(i, j)
+        target_device = device if device is not None else self.device
+        i = j = torch.arange(0, int(satmap_sidelength), device=target_device)
+        ii, jj = torch.meshgrid(i, j, indexing="ij")
         uv = torch.stack([jj, ii], dim=-1).float()
         u0 = v0 = int(satmap_sidelength) // 2
-        uv_center = uv - torch.tensor([u0, v0]).cuda()
+        uv_center = uv - torch.tensor([u0, v0], device=target_device)
 
         meter_per_pixel = utils.get_meter_per_pixel()
         meter_per_pixel *= utils.get_process_satmap_sidelength() / int(satmap_sidelength)
-        R = torch.tensor([[0, 1], [1, 0]]).float().cuda()
+        R = torch.tensor([[0, 1], [1, 0]], dtype=torch.float32, device=target_device)
         Aff_sat2real = meter_per_pixel * R
 
         XZ = torch.einsum("ij, hwj -> hwi", Aff_sat2real, uv_center)
@@ -227,7 +229,7 @@ class BevSplatKITTI(nn.Module):
 
         Verbatim from ``models_kitti_nips.py:332-360``.
         """
-        XYZ_1 = self.sat2world(satmap_sidelength)
+        XYZ_1 = self.sat2world(satmap_sidelength, device=grd_f.device)
         uv, mask = self.World2GrdImgPixCoordinates(
             shift_u, shift_v, heading, XYZ_1, camera_k, grd_f.shape[-2], grd_f.shape[-1], ori_grdH, ori_grdW
         )
@@ -275,7 +277,7 @@ class BevSplatKITTI(nn.Module):
         ``args.rotation_range > 0``.
         """
         B = sat_map.shape[0]
-        shift_u = torch.zeros([B, 1], dtype=torch.float32, requires_grad=True, device=self.device)
+        shift_u = torch.zeros([B, 1], dtype=torch.float32, requires_grad=True, device=sat_map.device)
         shift_v = torch.zeros_like(shift_u)
         heading = torch.zeros_like(shift_u)
 

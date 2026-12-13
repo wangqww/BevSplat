@@ -2,12 +2,13 @@
 
 Usage examples are in ``kitti_main/README.md``. A typical training run:
 
-    python -m kitti_main.train --GPS_error_coe 1 --name reproduce_lambda1
+    KITTI_ROOT=/path/to/KITTI python -m kitti_main.train \\
+        --GPS_error_coe 1 --name reproduce_lambda1
 
 A typical eval-only run against an existing checkpoint:
 
-    python -m kitti_main.train --test 1 --ckpt /path/to/model_9.pth \\
-        --GPS_error_coe 1 --rotation_range 0
+    KITTI_ROOT=/path/to/KITTI python -m kitti_main.train --test 1 \\
+        --ckpt /path/to/KITTI_GPS.pth --GPS_error_coe 1 --rotation_range 10
 """
 
 from __future__ import annotations
@@ -199,7 +200,7 @@ def _train(net, args, save_path: Path, device):
 
 def _eval_only(net, args, save_path: Path, device):
     save_path.mkdir(parents=True, exist_ok=True)
-    print(f"[eval-only] test1 (Same-Area) and test2 (Cross-Area)")
+    print("[eval-only] test1 (Same-Area) and test2 (Cross-Area)")
     evaluate(net, load_test1(args.batch_size, rotation_range=args.rotation_range),
              args, save_path, epoch=-1, split_name="test1", device=device)
     evaluate(net, load_test2(args.batch_size, rotation_range=args.rotation_range),
@@ -210,8 +211,10 @@ def _eval_only(net, args, save_path: Path, device):
 # Weight loading (shape-tolerant)
 # ---------------------------------------------------------------------------
 
-def _load_filtered(net, ckpt_path: str, label: str):
+def _load_filtered(net, ckpt_path: str, label: str, *, required: bool = False):
     if not ckpt_path or not Path(ckpt_path).is_file():
+        if required:
+            raise FileNotFoundError(f"[{label}] checkpoint not found: {ckpt_path}")
         print(f"[{label}] WARN: ckpt path not found: {ckpt_path}")
         return
     pre = torch.load(ckpt_path, weights_only=True, map_location="cpu")
@@ -223,6 +226,8 @@ def _load_filtered(net, ckpt_path: str, label: str):
         elif k in cur:
             print(f"[{label}] skip {k}: pretrained {tuple(v.shape)} vs current {tuple(cur[k].shape)}")
             skipped += 1
+    if required and len(kept) == 0:
+        raise ValueError(f"[{label}] no matching parameters loaded from {ckpt_path}")
     cur.update(kept)
     net.load_state_dict(cur)
     print(f"[{label}] loaded {len(kept)}/{len(pre)} params from {ckpt_path} ({skipped} shape-skip)")
@@ -234,6 +239,12 @@ def _load_filtered(net, ckpt_path: str, label: str):
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.test:
+        if not args.ckpt:
+            raise ValueError("--test 1 requires --ckpt <path-to-model.pth>")
+        if not Path(args.ckpt).is_file():
+            raise FileNotFoundError(f"[eval] checkpoint not found: {args.ckpt}")
+
     os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
     os.environ["CUDA_VISIBLE_DEVICES"] = str(args.cuda)
 
@@ -255,9 +266,7 @@ def main(argv=None):
     net = BevSplatKITTI(args, device=device).to(device)
 
     if args.test:
-        if not args.ckpt:
-            raise SystemExit("--test 1 requires --ckpt <path-to-model.pth>")
-        _load_filtered(net, args.ckpt, label="eval")
+        _load_filtered(net, args.ckpt, label="eval", required=True)
         _eval_only(net, args, save_path, device)
         return
 

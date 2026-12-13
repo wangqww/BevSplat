@@ -1,11 +1,11 @@
-import torch
-import einops as E
-import torch.nn.functional as F
-import timm
-from timm import create_model
-import numpy as np
-import types
+import os
 from pathlib import Path
+
+import einops as E
+import timm
+import torch
+import torch.nn.functional as F
+
 from .public_pretrained import load_hub_model
 
 def center_padding(images, patch_size):
@@ -121,15 +121,27 @@ class DINO(torch.nn.Module):
         self.model_name = dino_name
         self.checkpoint_name = f"{dino_name}_{model_name}"
         
-        dino_vit = load_hub_model(str(Path(torch.hub.get_dir()) / "ywyue_FiT3D_main"), "dinov2_base_fine", env_var="BEVSPLAT_FIT3D_REPO", source="local")
+        default_fit3d_repo = Path(torch.hub.get_dir()) / "ywyue_FiT3D_main"
+        try:
+            dino_vit = load_hub_model(
+                str(default_fit3d_repo),
+                "dinov2_base_fine",
+                env_var="BEVSPLAT_FIT3D_REPO",
+                source="local",
+            )
+        except FileNotFoundError as exc:
+            if not os.environ.get("BEVSPLAT_FIT3D_REPO") and not (default_fit3d_repo / "hubconf.py").is_file():
+                raise FileNotFoundError(
+                    f"FiT3D Torch Hub repo not found at {default_fit3d_repo}. "
+                    "Clone ywyue/FiT3D (see docs/public-dependencies.md) and set "
+                    "BEVSPLAT_FIT3D_REPO=/path/to/FiT3D."
+                ) from exc
+            raise
         dino_ori = timm.create_model("vit_base_patch14_dinov2.lvd142m", 
                                      pretrained=True, 
                                      dynamic_img_size=True, 
                                      dynamic_img_pad=False,
                                      )
-        # weight_path = "/home/qiwei/program/CVLNet2/models/dinov2_base_finetuned.pth"
-        # state_dict = torch.load(weight_path, map_location='cpu', weights_only=True)
-        # dino_vit.load_state_dict(state_dict)
         # dino_vit = torch.hub.load("ywyue/FiT3D", "dinov2_small_fine")
         # dino_vit = torch.hub.load('./dino', 'dino_vitb16', source='local')
         # dino_vit = torch.hub.load('./dinov2', 'dinov2_vitl14', weights={'LVD142M':'./dinov2_models/dinov2_vitl14_pretrain.pth'}, source='local')

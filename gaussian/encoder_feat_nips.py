@@ -1,8 +1,7 @@
 from dataclasses import dataclass
-from fractions import Fraction
-from typing import Literal, Optional, Union
 
-import torch, torch.nn.functional as F
+import torch
+import torch.nn.functional as F
 from einops import rearrange
 from jaxtyping import Float
 from torch import Tensor, nn
@@ -11,9 +10,6 @@ from .build_gaussians import build_covariance
 
 from backbone.backbone_dino_nips import BackboneDino
 from gaussian.build_gaussians import sample_image_grid
-
-from ply_export import export_ply
-from pathlib import Path
 
 # --- Constants ---
 SH_C0 = 0.28209479177387814 # 1 / (2 * sqrt(pi))

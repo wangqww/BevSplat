@@ -1,24 +1,17 @@
-import random
+import os
 
 import numpy as np
-import os
 from PIL import Image
-from torch.utils.data import Dataset
-
 import torch
-import pandas as pd
-import data_utils as utils
+from torch.utils.data import DataLoader, Dataset
+from torchvision import transforms
 import torchvision.transforms.functional as TF
-from torchvision import transforms
-import torch.nn.functional as F
 
-from torch.utils.data import DataLoader
-from torchvision import transforms
+import data_utils as utils
 
-# root_dir = '../../dataset/Kitti1' # '../../data/Kitti' # '../Data' #'..\\Data' #
-# root_dir = '/home/yujiao/dataset/Kitti1'
-# root_dir = '/home/wangqw/video_dataset/KITTI/'
-root_dir = '/data/dataset/KITTI'
+_DEFAULT_KITTI_ROOT = '/data/dataset/KITTI'
+root_dir = os.path.expanduser(os.environ.get('KITTI_ROOT', _DEFAULT_KITTI_ROOT))
+_INITIAL_ROOT_DIR = root_dir
 
 test_csv_file_name = 'test.csv'
 ignore_csv_file_name = 'ignore.csv'
@@ -35,7 +28,35 @@ GrdImg_H = 256  # 256 # original: 375 #224, 256
 GrdImg_W = 1024  # 1024 # original:1242 #1248, 1024
 # GrdOriImg_H = 375
 # GrdOriImg_W = 1242
-num_thread_workers = 4
+_DEFAULT_NUM_WORKERS = 4
+
+
+def _parse_num_workers(env_var: str, default: int) -> int:
+    raw = os.environ.get(env_var)
+    if raw is None or raw.strip() == '':
+        return default
+    value = int(raw)
+    if value < 0:
+        raise ValueError(f'{env_var} must be non-negative, got {raw!r}')
+    return value
+
+
+num_thread_workers = _parse_num_workers('KITTI_NUM_WORKERS', _DEFAULT_NUM_WORKERS)
+_INITIAL_NUM_WORKERS = num_thread_workers
+
+
+def _resolve_kitti_root(data_root=None) -> str:
+    if data_root is not None:
+        return os.fspath(data_root)
+    if root_dir != _INITIAL_ROOT_DIR:
+        return os.fspath(root_dir)
+    return os.path.expanduser(os.environ.get('KITTI_ROOT', _DEFAULT_KITTI_ROOT))
+
+
+def _resolve_num_workers() -> int:
+    if num_thread_workers != _INITIAL_NUM_WORKERS:
+        return num_thread_workers
+    return _parse_num_workers('KITTI_NUM_WORKERS', _DEFAULT_NUM_WORKERS)
 
 # train_file = './dataLoader/train_files.txt'
 train_file = './dataLoader/train_files.txt'
@@ -75,7 +96,7 @@ class SatGrdDataset(Dataset):
         self.rotation_range = rotation_range  # in terms of degree
 
         self.skip_in_seq = 2  # skip 2 in sequence: 6,3,1~
-        if transform != None:
+        if transform is not None:
             self.satmap_transform = transform[0]
             self.grdimage_transform = transform[1]
 
@@ -110,7 +131,6 @@ class SatGrdDataset(Dataset):
 
         # =================== initialize some required variables ============================
         grd_left_imgs = torch.tensor([])
-        grd_left_depths = torch.tensor([])
         grd_depth_imgs = torch.tensor([])
         grd_left_imgs_ori = torch.tensor([])
         image_no = file_name[38:]
@@ -246,7 +266,7 @@ class SatGrdDatasetTest(Dataset):
         self.rotation_range = rotation_range  # in terms of degree
 
         self.skip_in_seq = 2  # skip 2 in sequence: 6,3,1~
-        if transform != None:
+        if transform is not None:
             self.satmap_transform = transform[0]
             self.grdimage_transform = transform[1]
 
@@ -299,7 +319,6 @@ class SatGrdDatasetTest(Dataset):
 
         # =================== initialize some required variables ============================
         grd_left_imgs = torch.tensor([])
-        grd_left_depths = torch.tensor([])
         grd_depth_imgs = torch.tensor([])
         grd_left_imgs_ori = torch.tensor([])
         # image_no = file_name[38:]
@@ -413,7 +432,7 @@ class SatGrdDatasetTest(Dataset):
 
 
 class DistanceBatchSampler:
-    def __init__(self, sampler, batch_size, drop_last, required_dis, file_name):
+    def __init__(self, sampler, batch_size, drop_last, required_dis, file_name, root=None):
         self.sampler = sampler
         self.batch_size = batch_size
         self.drop_last = drop_last
@@ -421,6 +440,7 @@ class DistanceBatchSampler:
         self.backup = []
         self.backup_location = torch.tensor([])
         self.file_name = file_name
+        self.root = root
 
     def check_add(self, cur_location, location_list):
         if location_list.size()[0] > 0:
@@ -432,6 +452,7 @@ class DistanceBatchSampler:
     def __iter__(self):
         batch = []
         location_list = torch.tensor([])
+        active_root = _resolve_kitti_root(self.root)
 
         for idx in self.sampler:
             # check the idx gps location, not less than required distance
@@ -441,7 +462,7 @@ class DistanceBatchSampler:
             drive_dir = file_name[:38]
             image_no = file_name[38:]
             # oxt: such as 0000000000.txt
-            oxts_file_name = os.path.join(root_dir, grdimage_dir, drive_dir, oxts_dir,
+            oxts_file_name = os.path.join(active_root, grdimage_dir, drive_dir, oxts_dir,
                                           image_no.lower().replace('.png', '.txt'))
             with open(oxts_file_name, 'r') as f:
                 content = f.readline().split(' ')
@@ -505,8 +526,10 @@ class DistanceBatchSampler:
 
 
 def load_train_data(batch_size, shift_range_lat=20, shift_range_lon=20, rotation_range=10,
-                    weak_supervise=False, train_noisy=False, stage=1, data_amount=1):
+                    weak_supervise=False, train_noisy=False, stage=1, data_amount=1, data_root=None):
     SatMap_process_sidelength = utils.get_process_satmap_sidelength()
+    active_root = _resolve_kitti_root(data_root)
+    workers = _resolve_num_workers()
 
     satmap_transform = transforms.Compose([
         transforms.Resize(size=[SatMap_process_sidelength, SatMap_process_sidelength]),
@@ -523,7 +546,7 @@ def load_train_data(batch_size, shift_range_lat=20, shift_range_lon=20, rotation
 
     if train_noisy:
 
-        train_set = SatGrdDataset(root=root_dir, file=train_file_noisy,
+        train_set = SatGrdDataset(root=active_root, file=train_file_noisy,
                                   transform=(satmap_transform, grdimage_transform),
                                   shift_range_lat=shift_range_lat,
                                   shift_range_lon=shift_range_lon,
@@ -531,7 +554,7 @@ def load_train_data(batch_size, shift_range_lat=20, shift_range_lon=20, rotation
 
     else:
 
-        train_set = SatGrdDataset(root=root_dir, file=train_file,
+        train_set = SatGrdDataset(root=active_root, file=train_file,
                                   transform=(satmap_transform, grdimage_transform),
                                   shift_range_lat=shift_range_lat,
                                   shift_range_lon=shift_range_lon,
@@ -540,16 +563,19 @@ def load_train_data(batch_size, shift_range_lat=20, shift_range_lon=20, rotation
     if weak_supervise and stage != 0:
         file_name = train_set.get_file_list()
         bs = DistanceBatchSampler(torch.utils.data.RandomSampler(train_set), batch_size, True,
-                                  2 * (max(shift_range_lat, shift_range_lon) * 1.5), file_name)
-        train_loader = DataLoader(train_set, batch_sampler=bs, num_workers=num_thread_workers)
+                                  2 * (max(shift_range_lat, shift_range_lon) * 1.5), file_name,
+                                  root=active_root)
+        train_loader = DataLoader(train_set, batch_sampler=bs, num_workers=workers)
     else:
         train_loader = DataLoader(train_set, batch_size=batch_size, shuffle=True, pin_memory=True,
-                                  num_workers=num_thread_workers, drop_last=False)
+                                  num_workers=workers, drop_last=False)
     return train_loader
 
 
-def load_test1_data(batch_size, shift_range_lat=20, shift_range_lon=20, rotation_range=10):
+def load_test1_data(batch_size, shift_range_lat=20, shift_range_lon=20, rotation_range=10, data_root=None):
     SatMap_process_sidelength = utils.get_process_satmap_sidelength()
+    active_root = _resolve_kitti_root(data_root)
+    workers = _resolve_num_workers()
 
     satmap_transform = transforms.Compose([
         transforms.Resize(size=[SatMap_process_sidelength, SatMap_process_sidelength]),
@@ -568,19 +594,21 @@ def load_test1_data(batch_size, shift_range_lat=20, shift_range_lon=20, rotation
     # np.random.seed(2022)
     # torch.manual_seed(2022)
 
-    test1_set = SatGrdDatasetTest(root=root_dir, file=test1_file,
+    test1_set = SatGrdDatasetTest(root=active_root, file=test1_file,
                             transform=(satmap_transform, grdimage_transform),
                             shift_range_lat=shift_range_lat,
                             shift_range_lon=shift_range_lon,
                             rotation_range=rotation_range)
 
     test1_loader = DataLoader(test1_set, batch_size=batch_size, shuffle=False, pin_memory=True,
-                            num_workers=num_thread_workers, drop_last=False)
+                            num_workers=workers, drop_last=False)
     return test1_loader
 
 
-def load_test2_data(batch_size, shift_range_lat=20, shift_range_lon=20, rotation_range=10):
+def load_test2_data(batch_size, shift_range_lat=20, shift_range_lon=20, rotation_range=10, data_root=None):
     SatMap_process_sidelength = utils.get_process_satmap_sidelength()
+    active_root = _resolve_kitti_root(data_root)
+    workers = _resolve_num_workers()
 
     satmap_transform = transforms.Compose([
         transforms.Resize(size=[SatMap_process_sidelength, SatMap_process_sidelength]),
@@ -599,14 +627,14 @@ def load_test2_data(batch_size, shift_range_lat=20, shift_range_lon=20, rotation
     # np.random.seed(2022)
     # torch.manual_seed(2022)
 
-    test2_set = SatGrdDatasetTest(root=root_dir, file=test2_file,
+    test2_set = SatGrdDatasetTest(root=active_root, file=test2_file,
                               transform=(satmap_transform, grdimage_transform),
                               shift_range_lat=shift_range_lat,
                               shift_range_lon=shift_range_lon,
                               rotation_range=rotation_range)
 
     test2_loader = DataLoader(test2_set, batch_size=batch_size, shuffle=False, pin_memory=True,
-                              num_workers=num_thread_workers, drop_last=False)
+                              num_workers=workers, drop_last=False)
     return test2_loader
 
 

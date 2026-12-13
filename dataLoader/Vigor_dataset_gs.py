@@ -2,7 +2,6 @@ import random
 
 import numpy as np
 import os
-from PIL import Image
 import PIL
 from torch.utils.data import Dataset, Subset
 
@@ -11,8 +10,38 @@ import torch
 from torch.utils.data import DataLoader
 from torchvision import transforms
 
-num_thread_workers = 64
-root = os.environ.get('VIGOR_ROOT', '/data/dataset/VIGOR')
+_DEFAULT_NUM_WORKERS = min(16, max(1, os.cpu_count() or 8))
+
+
+def _parse_num_workers(env_var: str, default: int) -> int:
+    raw = os.environ.get(env_var)
+    if raw is None or raw.strip() == '':
+        return default
+    value = int(raw)
+    if value < 0:
+        raise ValueError(f'{env_var} must be non-negative, got {raw!r}')
+    return value
+
+
+num_thread_workers = _parse_num_workers('VIGOR_NUM_WORKERS', _DEFAULT_NUM_WORKERS)
+_INITIAL_NUM_WORKERS = num_thread_workers
+_DEFAULT_VIGOR_ROOT = '/data/dataset/VIGOR'
+root = os.path.expanduser(os.environ.get('VIGOR_ROOT', _DEFAULT_VIGOR_ROOT))
+_INITIAL_ROOT = root
+
+
+def _resolve_vigor_root(data_root=None) -> str:
+    if data_root is not None:
+        return os.fspath(data_root)
+    if root != _INITIAL_ROOT:
+        return os.fspath(root)
+    return os.path.expanduser(os.environ.get('VIGOR_ROOT', _DEFAULT_VIGOR_ROOT))
+
+
+def _resolve_num_workers() -> int:
+    if num_thread_workers != _INITIAL_NUM_WORKERS:
+        return num_thread_workers
+    return _parse_num_workers('VIGOR_NUM_WORKERS', _DEFAULT_NUM_WORKERS)
 
 class VIGORDataset(Dataset):
     def __init__(self, 
@@ -35,7 +64,7 @@ class VIGORDataset(Dataset):
         self.pos_only = pos_only
         self.height = height
         self.width = width
-        if transform != None:
+        if transform is not None:
             self.grdimage_transform = transform[0]
             self.satimage_transform = transform[1]
 
@@ -103,7 +132,7 @@ class VIGORDataset(Dataset):
                     # self.grd_params.append(os.path.join(self.root, city, 'pers_imgs', data[0].replace('.jpg', '_pers.pt')))
                     self.label.append(label)
                     self.delta.append(delta)
-                    if not label[0] in self.sat_cover_dict:
+                    if label[0] not in self.sat_cover_dict:
                         self.sat_cover_dict[label[0]] = [idx]
                     else:
                         self.sat_cover_dict[label[0]].append(idx)
@@ -231,8 +260,9 @@ def load_vigor_data(batch_size, area="same", rotation_range=0, train=True, weak_
 
     ])
 
-    vigor = VIGORDataset(root if data_root is None else os.fspath(data_root), rotation_range, split=area, train=train, transform=(transform_grd, transform_sat),
+    vigor = VIGORDataset(_resolve_vigor_root(data_root), rotation_range, split=area, train=train, transform=(transform_grd, transform_sat),
                          amount=amount)
+    workers = _resolve_num_workers()
     
     if train:
 
@@ -244,8 +274,8 @@ def load_vigor_data(batch_size, area="same", rotation_range=0, train=True, weak_
         # training_set = Subset(vigor, range(20))
         val_set = Subset(vigor, val_indices)
 
-        train_dataloader = DataLoader(training_set, batch_size=batch_size, shuffle=True, num_workers=num_thread_workers)
-        val_dataloader = DataLoader(val_set, batch_size=batch_size, shuffle=False, num_workers=num_thread_workers)
+        train_dataloader = DataLoader(training_set, batch_size=batch_size, shuffle=True, num_workers=workers)
+        val_dataloader = DataLoader(val_set, batch_size=batch_size, shuffle=False, num_workers=workers)
         
         return train_dataloader, val_dataloader
 
@@ -253,7 +283,7 @@ def load_vigor_data(batch_size, area="same", rotation_range=0, train=True, weak_
         index_list = np.arange(vigor.__len__())
         val_indices = index_list[0: int(len(index_list))]
         val_set = Subset(vigor, val_indices)
-        test_dataloader = DataLoader(val_set, batch_size=batch_size, shuffle=False, num_workers=num_thread_workers)
+        test_dataloader = DataLoader(val_set, batch_size=batch_size, shuffle=False, num_workers=workers)
 
         return None, test_dataloader
 
