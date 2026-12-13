@@ -1,6 +1,8 @@
 # VIGOR preprocessing details
 
-Start with the [complete VIGOR guide](../vigor_main/README.md) for required files, paths, evaluation and measured results. This page only expands its preprocessing step.
+Start with the [complete VIGOR guide](../vigor_main/README.md) for required files, paths, evaluation and measured results. This page expands the VIGOR preprocessing step.
+
+> **KITTI parity note**: For KITTI raw-data preprocessing (Depth Anything V1/V2 depth + `scripts/prepare_kitti_rgb.py`), follow [KITTI data preparation](../kitti_main/README.md#2-prepare-the-data). Both datasets now share environment-variable path configuration with no source edits required: `KITTI_ROOT` / `KITTI_CKPT_ROOT` (default `./outputs/kitti`) / `KITTI_NUM_WORKERS` for KITTI and `VIGOR_ROOT` / `VIGOR_CKPT_ROOT` (default `./outputs/vigor`) / `VIGOR_NUM_WORKERS` (safe CPU-bounded default `<= 16`) for VIGOR, plus shared `BEVSPLAT_FIT3D_REPO` and `BEVSPLAT_DINO_REPO` ([public dependencies](public-dependencies.md)).
 
 Obtain original images through [VIGOR](https://github.com/Jeff-Zilence/VIGOR/blob/main/data/DATASET.md). Separately obtain the 16 corrected lists matching the repository checksum manifest; this repository does not bundle those lists. The official original `splits.zip` and Loc2 instructions do not by themselves establish that identity. Preserve filenames and list order under `splits__corrected`; do not randomly resplit. From the dataset root, run `sha256sum -c /absolute/path/to/BevSplat/configs/vigor-labels.sha256`.
 

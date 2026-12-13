@@ -109,12 +109,14 @@ export TORCH_HOME="$PWD/.cache/torch"
 export HF_HOME="$PWD/.cache/huggingface"
 export HF_HUB_OFFLINE=1
 export VIGOR_ROOT=/absolute/path/to/VIGOR
-export VIGOR_CKPT_ROOT="$PWD/outputs/vigor"
+export VIGOR_CKPT_ROOT="$PWD/outputs/vigor"     # default: ./outputs/vigor
+# Optional: override DataLoader workers (defaults to a safe CPU-bounded <= 16)
+# export VIGOR_NUM_WORKERS=16
 export PYTHONHASHSEED=20261022
 python -m vigor_main.train --help
 ```
 
-`dataLoader/Vigor_dataset_gs.py` reads `VIGOR_ROOT`; `vigor_main/config.py` reads `VIGOR_CKPT_ROOT`. Current commands explicitly override compatibility defaults. In particular, the CLI defaults to `legacy/legacy`, so always pass `--model_behavior corrected --translation_origin crop` for the four files below. A checkpoint does not encode these switches, Gaussian ranges or confidence mode.
+`dataLoader/Vigor_dataset_gs.py` reads `VIGOR_ROOT` (default `/data/dataset/VIGOR`) and `VIGOR_NUM_WORKERS` (safe CPU-bounded default `<= 16`, preventing `/dev/shm` exhaustion on 8–16 core machines while still allowing larger overrides on high-core servers); `vigor_main/config.py` reads `VIGOR_CKPT_ROOT` (default `./outputs/vigor`, overridable via `VIGOR_CKPT_ROOT`). Current commands explicitly override compatibility defaults. In particular, the CLI defaults to `legacy/legacy`, so always pass `--model_behavior corrected --translation_origin crop` for the four files below. A checkpoint does not encode these switches, Gaussian ranges or confidence mode.
 
 ## 4. Download weights and evaluate
 
@@ -151,7 +153,9 @@ for AREA in same cross; do
     CKPT="$CHECKPOINT_DIR/VIGOR_${AREA}_GPS${GPS}_corrected_E2_model14.pth"
     test -f "$CKPT"
     for SPLIT in test; do
-      python -m vigor_main.train "${EVAL[@]}" --cuda 0         --area "$AREA" --GPS_error_coe "$GPS" --eval_split "$SPLIT"         --ckpt "$CKPT" --name "verify_${AREA}_gps${GPS}_${SPLIT}"
+      python -m vigor_main.train "${EVAL[@]}" --cuda 0 \
+        --area "$AREA" --GPS_error_coe "$GPS" --eval_split "$SPLIT" \
+        --ckpt "$CKPT" --name "verify_${AREA}_gps${GPS}_${SPLIT}"
     done
   done
 done
@@ -192,7 +196,7 @@ python -m vigor_main.train "${COMMON[@]}" --cuda 0 \
   --zero_init_gaussian_offsets 1 --name reproduce_cross_gps1
 ```
 
-The loader uses 64 workers. Same-Area has 5261 optimizer updates per epoch (last batch: 7 samples), 78915 total; Cross-Area has 5152 (last batch: 8 samples), 77280 total. Each epoch runs validation and saves a checkpoint. Use the checkpoint after **epoch 15**, named **`model_14.pth`** because file indices start at zero. The test set is not used to select a checkpoint or stop training.
+The loader defaults to a safe CPU-bounded worker count (`<= 16`) configurable via `VIGOR_NUM_WORKERS` (the author's original runs used 64 workers; set `export VIGOR_NUM_WORKERS=64` on high-core servers with ample `/dev/shm`). Same-Area has 5261 optimizer updates per epoch (last batch: 7 samples), 78915 total; Cross-Area has 5152 (last batch: 8 samples), 77280 total. Each epoch runs validation and saves a checkpoint. Use the checkpoint after **epoch 15**, named **`model_14.pth`** because file indices start at zero. The test set is not used to select a checkpoint or stop training.
 
 Each run starts from public DINO/FiT3D/ResNet pretrained weights with a new optimizer and learning-rate schedule, and trains continuously for 15 epochs. Gaussian offset/scale limits apply to each coordinate. A fixed seed helps comparison but does not guarantee identical results across hardware or library versions. Saved model weights do **not** restore the complete optimizer and random-number state; `resume`/`continue_weights` are not exact training-state recovery.
 

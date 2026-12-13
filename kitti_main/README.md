@@ -38,7 +38,7 @@ cd /absolute/path/to/BevSplat
 sha256sum -c configs/kitti-labels.sha256
 ```
 
-Complete [path and dependency setup](#3-configure-paths-and-dependencies), including the actual loader `root_dir`, writable `CKPT_ROOT`, constructed model assets and KITTI Torch Hub/cache requirements. Then run [the existing two-checkpoint evaluation block](#4-download-weights-and-evaluate), with both checkpoint SHA256 checks and native R10 settings, and compare [the recorded results](#6-results-and-verification). Each GPS setting evaluates both test1 and test2. Skip section 2 regeneration and section 5 training when using these prepared inputs and released weights; evaluation does not need a separate Stage0 checkpoint.
+Complete [path and dependency setup](#3-configure-paths-and-dependencies), exporting `KITTI_ROOT="$DATA_PARENT/KITTI"`, optional `KITTI_CKPT_ROOT` (default `./outputs/kitti`), constructed model assets, and `BEVSPLAT_FIT3D_REPO` / `BEVSPLAT_DINO_REPO` cache paths — no source code edits are required. Then run [the existing two-checkpoint evaluation block](#4-download-weights-and-evaluate), with both checkpoint SHA256 checks and native R10 settings, and compare [the recorded results](#6-results-and-verification). Each GPS setting evaluates both test1 and test2. Skip section 2 regeneration and section 5 training when using these prepared inputs and released weights; evaluation does not need a separate Stage0 checkpoint.
 
 ## 2. Prepare the data
 
@@ -115,19 +115,24 @@ Depth must be a finite, nonnegative float32 tensor of shape `(256, 1024)`. Raw R
 
 Run commands from the BevSplat repository root after the [shared installation](../README.md#install-the-environment) and [public asset setup](../docs/public-dependencies.md). Build `feature_gaussian/` using `scripts/bootstrap_cuda.sh`.
 
-- Dataset path: set `root_dir` in `dataLoader/KITTI_dataset.py`. The similarly named `KITTI_ROOT` constant in `kitti_main/config.py` is not passed to the actual loader.
-- `KITTI_ROOT` is only a shell convenience for preprocessing commands; the localization loader does not consume it. Set `root_dir` explicitly.
-- Output path: set `CKPT_ROOT` in `kitti_main/config.py` to your experiment directory.
-- Rotation initialization: `--stage1_init` is needed only for Stage1 training. Evaluation loads the final checkpoint directly, including its rotation-estimation weights.
+All KITTI dataset, output, DataLoader, and backbone hub paths are configured through environment variables — **no source code editing is required**:
 
-KITTI's Gaussian backbone loads DINO ViT-B/8 and ResNet50 through Torch Hub. It still requests `facebookresearch/dino:main` directly, so the VIGOR `BEVSPLAT_DINO_REPO` override does not cover every KITTI module. Allow these downloads on first use, or prepare the Torch Hub cache separately before offline execution. The VIGOR asset manifest alone is not a complete offline KITTI setup.
-
+- **`KITTI_ROOT`**: path to the KITTI dataset root (read by both `dataLoader/KITTI_dataset.py` and `kitti_main/config.py`; default `/data/dataset/KITTI`).
+- **`KITTI_CKPT_ROOT`**: writable output directory for checkpoints, MAT predictions, and result logs (read by `kitti_main/config.py`; default `./outputs/kitti`).
+- **`KITTI_NUM_WORKERS`**: optional DataLoader worker override for `dataLoader/KITTI_dataset.py` (default `4`).
+- **`BEVSPLAT_FIT3D_REPO`** and **`BEVSPLAT_DINO_REPO`**: local checkouts of the pinned FiT3D and DINO repositories. Both KITTI Gaussian backbones (`backbone/backbone_dino_nips.py` and `backbone/backbone_resnet.py`) route Torch Hub loading through `load_hub_model(..., env_var="BEVSPLAT_DINO_REPO")`, matching VIGOR's offline hub support.
+- **Rotation initialization**: `--stage1_init` is needed only for Stage1 training. Evaluation loads the final checkpoint directly, including its rotation-estimation weights.
 
 ```bash
 export BEVSPLAT_FIT3D_REPO="$PWD/external/FiT3D"
+export BEVSPLAT_DINO_REPO="$PWD/external/dino"
 export TORCH_HOME="$PWD/.cache/torch"
 export HF_HOME="$PWD/.cache/huggingface"
-# First-use KITTI Torch Hub downloads may need network access; see above.
+export HF_HUB_OFFLINE=1
+export KITTI_ROOT=/absolute/path/to/KITTI
+export KITTI_CKPT_ROOT="$PWD/outputs/kitti"
+# Optional: override DataLoader workers if needed
+# export KITTI_NUM_WORKERS=4
 python -m kitti_main.train --help
 ```
 
@@ -164,7 +169,7 @@ The BEV renderer currently defaults to a 10° rotation scale, which matches this
 
 For an optional aligned-heading translation comparison, change the single `rotation_range` option above to 0 and use new output names. That disables heading perturbation/estimation and makes angle errors zero by construction; report it separately from the 10° results.
 
-The native KITTI CLI still has permissive checkpoint loading. The two files above were verified with **989/989 matching state keys and zero missing, extra or shape-mismatched entries**. Verify their SHA256 before use and inspect full loading counts/skips; do not rely on a missing-file warning or a partially loaded model.
+In evaluation mode (`--test 1`), `kitti_main.train` strictly requires a valid `--ckpt` and **fails fast** if `--ckpt` is omitted or points to a nonexistent file, preventing silent evaluation of randomly initialized weights. The two files above were verified with **989/989 matching state keys and zero missing, extra or shape-mismatched entries**. Always verify their SHA256 before use and inspect reported loading counts so you do not evaluate a partially loaded model.
 
 ## 5. Train the models
 
@@ -178,7 +183,7 @@ python train_KITTI_weak_nips.py --stage 0 \
   --epochs 5 --name feat32
 ```
 
-Before using this legacy script, edit its hardcoded `CUDA_VISIBLE_DEVICES='1'` and checkpoint output root in `getSavePath()` for your machine. It does not use the Stage-1 `--cuda` option. Set `--level 1` explicitly so its output matches the Stage-1 initialization layout; the legacy default is different. Use the resulting `model_4.pth` in the next step. This file is the complete Stage-0 model state; Stage1 imports all compatible keys, including Gaussian/DPT initialization, not only the rotation head. The heading branch is frozen during Stage1. Stage0 still needs the same prepared RGB/depth inputs.
+Before using this optional legacy script, install `scikit-learn` (`uv sync --extra legacy` or `pip install scikit-learn`), and edit its hardcoded `CUDA_VISIBLE_DEVICES='1'` and checkpoint output root in `getSavePath()` for your machine (dataset loading via `dataLoader/KITTI_dataset.py` honors `KITTI_ROOT`). It does not use the Stage-1 `--cuda` option. Set `--level 1` explicitly so its output matches the Stage-1 initialization layout; the legacy default is different. Use the resulting `model_4.pth` in the next step. This file is the complete Stage-0 model state; Stage1 imports all compatible keys, including Gaussian/DPT initialization, not only the rotation head. The heading branch is frozen during Stage1. Stage0 still needs the same prepared RGB/depth inputs.
 
 ### Train with and without GPS loss (Stage 1)
 
